@@ -477,7 +477,19 @@ end
 ```
 The examples will be partitioned into two queries. Examples in asynchronous query will be executed in parallel in different processes.
 
-Don't use `async: true` if you change the global state in your specs!
+Async examples are pooled **across all spec files**: every `async: true` example from every file runs in one shared pool, so async examples from different files run concurrently. The sync examples run one after another once the pool is done.
+
+A file with `before_all` or `after_all` is not pooled: it runs on its own afterwards, with its hooks around its examples, as before.
+
+The maximum number of async examples running at once defaults to the number of online schedulers and can be changed with the `--async-cases` option or `config.async_cases`:
+
+```
+mix espec --async-cases 8
+```
+
+`--sync` ignores the `async` tag and runs everything sequentially.
+
+Don't use `async: true` if you change the global state in your specs! Because async examples from different files run at the same time, this also applies across files: two files that mock the same module must not both be async.
 
 ## Matchers
 #### Equality

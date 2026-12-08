@@ -59,13 +59,35 @@ defmodule ESpec.Runner do
     Output.final_result(examples)
   end
 
-  defp run_suites(specs, opts, shuffle \\ true) do
-    specs
-    |> Enum.reverse()
-    |> Enum.map(fn module ->
-      SuiteRunner.run(module, opts, shuffle)
-    end)
-    |> List.flatten()
+  @doc false
+  def run_suites(specs, opts, shuffle \\ true) do
+    modules = Enum.reverse(specs)
+
+    if Configuration.get(:sync) do
+      run_suites_sequentially(modules, opts, shuffle)
+    else
+      run_suites_pooled(modules, opts, shuffle)
+    end
+  end
+
+  defp run_suites_sequentially(modules, opts, shuffle) do
+    Enum.flat_map(modules, &SuiteRunner.run(&1, opts, shuffle))
+  end
+
+  # A module with before_all/after_all may set up state its examples rely on
+  # exclusively, so it runs on its own. Every other module's async examples share
+  # one concurrent pool, followed by their sync examples.
+  defp run_suites_pooled(modules, opts, shuffle) do
+    {hooked, plain} = Enum.split_with(modules, &SuiteRunner.hooks?/1)
+
+    {async, sync} =
+      plain
+      |> Enum.flat_map(&SuiteRunner.examples_to_run(&1, opts, shuffle))
+      |> SuiteRunner.partition_async()
+
+    SuiteRunner.run_async(async, SuiteRunner.async_max_concurrency()) ++
+      SuiteRunner.run_sync(sync) ++
+      run_suites_sequentially(hooked, opts, shuffle)
   end
 
   defp seed_random! do

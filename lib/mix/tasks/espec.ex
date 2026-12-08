@@ -62,6 +62,7 @@ defmodule Mix.Tasks.Espec do
     * `--silent`     - no output
     * `--order`      - run examples in the order in which they are declared
     * `--sync`       - run all specs synchronously ignoring 'async' tag
+    * `--async-cases` - maximum number of async examples to run concurrently across all spec files (defaults to the number of online schedulers)
     * `--trace`      - detailed output
     * `--cover`      - enable code coverage
     * `--only`       - run only tests that match the filter `--only some:tag`
@@ -104,6 +105,7 @@ defmodule Mix.Tasks.Espec do
     silent: :boolean,
     order: :boolean,
     sync: :boolean,
+    async_cases: :integer,
     trace: :boolean,
     cover: :boolean,
     only: :string,

@@ -15,6 +15,9 @@ defmodule ESpec.Configuration do
     focus: "Run only examples with [focus: true]",
     order: "Run specs in the order in which they are declared",
     sync: "Ignore async tag and run all specs synchronously",
+    async_cases:
+      "Maximum number of async examples to run concurrently across all spec files " <>
+        "(defaults to the number of online schedulers)",
     only: "Run only tests that match the filter",
     exclude: "Exclude tests that match the filter",
     string: "Run only examples whose full nested descriptions contain string",

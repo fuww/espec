@@ -12,19 +12,15 @@ defmodule ESpec.SuiteRunner do
   """
   def run(module, opts, shuffle \\ true) do
     run_before_all(module)
-    examples = run_module_examples(module, opts, shuffle)
+    examples = run_examples(examples_to_run(module, opts, shuffle))
     run_after_all(module)
     examples
   end
 
-  defp run_module_examples(module, opts, shuffle) do
-    examples_to_run = filter(module.examples(), opts)
-
-    if shuffle do
-      run_examples(Enum.shuffle(examples_to_run))
-    else
-      run_examples(examples_to_run)
-    end
+  @doc "Returns the filtered (and optionally shuffled) examples for a module without running them."
+  def examples_to_run(module, opts, shuffle \\ true) do
+    examples = filter(module.examples(), opts)
+    if shuffle, do: Enum.shuffle(examples), else: examples
   end
 
   @doc "Runs examples."
@@ -33,13 +29,24 @@ defmodule ESpec.SuiteRunner do
       run_sync(examples)
     else
       {async, sync} = partition_async(examples)
-      run_async(async) ++ run_sync(sync)
+      run_async(async, async_max_concurrency()) ++ run_sync(sync)
     end
+  end
+
+  @doc "The maximum number of async examples to run concurrently."
+  def async_max_concurrency do
+    Configuration.get(:async_cases) || System.schedulers_online()
   end
 
   @doc false
   def partition_async(examples) do
     Enum.split_with(examples, &(Example.extract_option(&1, :async) === true))
+  end
+
+  @doc "Whether the module defines a before_all or after_all hook."
+  def hooks?(module) do
+    functions = module.__info__(:functions)
+    {:before_all_function, 0} in functions or {:after_all_function, 0} in functions
   end
 
   defp run_before_all(module) do
@@ -54,9 +61,14 @@ defmodule ESpec.SuiteRunner do
     end
   end
 
-  defp run_async(examples) do
+  @doc "Runs the given examples concurrently with the given max concurrency."
+  def run_async(examples, max_concurrency) do
     examples
-    |> Task.async_stream(&ExampleRunner.run/1, timeout: :infinity)
+    |> Task.async_stream(&ExampleRunner.run/1,
+      max_concurrency: max_concurrency,
+      ordered: false,
+      timeout: :infinity
+    )
     |> Stream.map(fn task_result ->
       case task_result do
         {:ok, example_result} -> example_result
@@ -66,7 +78,8 @@ defmodule ESpec.SuiteRunner do
     |> Enum.to_list()
   end
 
-  defp run_sync(examples), do: Enum.map(examples, &ExampleRunner.run(&1))
+  @doc "Runs the given examples sequentially."
+  def run_sync(examples), do: Enum.map(examples, &ExampleRunner.run(&1))
 
   @doc false
   def filter(examples, opts) do
